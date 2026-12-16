@@ -9,7 +9,7 @@
 // @name:fr      YouTube Aperçu de Lien & Commentaires — Lecteur intégré pour tout site
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      1.5.0.9
+// @version      1.5.0.12
 // @license      MIT
 // @author       Star_tanuki07
 // @icon         https://www.youtube.com/s/desktop/3748dff5/img/favicon_48.png
@@ -1570,6 +1570,26 @@
       "pt-BR": "Inserir chave API",
       fr: "Entrer la clé API",
     },
+    api_show: {
+      en: "Show API Key",
+      "zh-TW": "顯示 API Key",
+      "zh-CN": "显示 API Key",
+      ja: "APIキーを表示",
+      ko: "API 키 표시",
+      es: "Mostrar clave API",
+      "pt-BR": "Mostrar chave API",
+      fr: "Afficher la clé API",
+    },
+    api_hide: {
+      en: "Hide API Key",
+      "zh-TW": "隱藏 API Key",
+      "zh-CN": "隐藏 API Key",
+      ja: "APIキーを非表示",
+      ko: "API 키 숨기기",
+      es: "Ocultar clave API",
+      "pt-BR": "Ocultar chave API",
+      fr: "Masquer la clé API",
+    },
     api_btn_confirm: {
       en: "Confirm",
       "zh-TW": "確認",
@@ -1813,6 +1833,7 @@
   let isSleeping = false;
   let sleepTimer = null;
   let hourCloseTimer = null;
+  let _btnCtl = null;
   const _sleepHoursRaw = parseFloat(GM_getValue("ytSleepHours", 3));
   const SLEEP_HOURS = Math.max(0.5, Number.isFinite(_sleepHoursRaw) ? _sleepHoursRaw : 3);
   const SLEEP_MS = SLEEP_HOURS * 60 * 60 * 1000;
@@ -1942,7 +1963,7 @@
   });
 
   GM_registerMenuCommand(DEBUG ? txt("menu_debug") + " (ON)" : txt("menu_debug") + " (OFF)", () => {
-    const newDebug = !DEBUG;
+    const newDebug = !GM_getValue("ytDebugMode", false);
     GM_setValue("ytDebugMode", newDebug);
     alert(newDebug ? txt("msg_debug_on") : txt("msg_debug_off"));
   });
@@ -1950,14 +1971,12 @@
   GM_registerMenuCommand(
     isPermanentEnabled ? txt("menu_permanent") + " (ON)" : txt("menu_permanent") + " (OFF)",
     () => {
-      isPermanentEnabled = !isPermanentEnabled;
-      GM_setValue("ytPermanentEnabled", isPermanentEnabled);
       if (isPermanentEnabled) {
-        isProcessingEnabled = true;
-        processYTLinks();
-        alert(txt("msg_perm_on"));
-      } else {
+        leavePermanent();
         alert(txt("msg_perm_off"));
+      } else {
+        enterPermanent();
+        alert(txt("msg_perm_on"));
       }
     },
   );
@@ -2056,7 +2075,7 @@
     }
   }
 
-  function startHourCloseTimer(applyBtnStyleFn) {
+  function startHourCloseTimer() {
     stopHourCloseTimer();
     hourCloseTimer = setTimeout(() => {
       if (!isPermanentEnabled) return;
@@ -2065,7 +2084,7 @@
       stopSleepTimer();
       stopObserver();
       removeYTButtons();
-      if (applyBtnStyleFn) applyBtnStyleFn();
+      if (_btnCtl) _btnCtl.applyBtnStyle();
       log("⏰ 1h close timer fired — permanent scan stopped");
     }, 60 * 60 * 1000);
     log("⏰ 1h close timer started");
@@ -2073,6 +2092,31 @@
 
   function stopHourCloseTimer() {
     if (hourCloseTimer) { clearTimeout(hourCloseTimer); hourCloseTimer = null; }
+  }
+
+  function enterPermanent() {
+    isPermanentEnabled = true; isProcessingEnabled = true; isSleeping = false;
+    GM_setValue("ytPermanentEnabled", true);
+    const _site = getSiteKey();
+    if (!_site) { processYTLinks(); return; }
+    if (_btnCtl) _btnCtl.stopCountdown(); else stopAutoCloseTimer();
+    stopSleepTimer(); stopHourCloseTimer();
+    processYTLinks();
+    const t = document.querySelector(siteConfigs[_site].observerTarget);
+    startObserver(t || document.body, t ? siteConfigs[_site].observerOptions : { childList: true, subtree: true });
+    startSleepTimer();
+    if (_btnCtl) _btnCtl.applyBtnStyle();
+  }
+
+  function leavePermanent() {
+    isPermanentEnabled = false; isSleeping = false;
+    GM_setValue("ytPermanentEnabled", false);
+    if (!getSiteKey()) return;
+    stopSleepTimer(); stopHourCloseTimer();
+    if (isProcessingEnabled) {
+      if (_btnCtl) _btnCtl.startCountdown(); else startAutoCloseTimer();
+    }
+    if (_btnCtl) _btnCtl.applyBtnStyle();
   }
 
   function autoCloseYTScanning() {
@@ -2432,11 +2476,11 @@
     overlay.style.cssText = `
             position:fixed !important;
             top:0; left:0; width:100vw; height:100vh;
-            background:rgba(0,0,0,0.7); 
+            background:rgba(0,0,0,0.7);
             z-index:2147483647 !important;
             display:flex; justify-content:center; align-items:center;
             pointer-events:auto;
-            outline: none; 
+            outline: none;
             will-change: opacity;
         `;
 
@@ -2777,7 +2821,9 @@
             <h3>${errorMessage ? (opts.restricted ? txt("api_h_restricted") : txt("api_h_invalid")) : txt("api_h_manage")}</h3>
             <p>${txt("api_desc_enter")}</p>
             ${errorMessage ? `<p style="color:#f66;">${escapeHtmlText(_shownError)}</p>` : ""}
-            <input type="text" id="apiKeyInput" placeholder="${txt("api_ph")}" style="width:100%; padding:8px; margin:8px 0;">
+            <div id="apiKeyWrap" style="position:relative; margin:8px 0;">
+                <input type="password" id="apiKeyInput" placeholder="${txt("api_ph")}" autocomplete="off" autocapitalize="off" spellcheck="false" data-lpignore="true" data-1p-ignore="true" style="width:100%; box-sizing:border-box; padding:8px 36px 8px 8px; margin:0;">
+            </div>
             <div style="display:flex; justify-content:space-around;">
                 <button id="submitApiKey">${txt("api_btn_confirm")}</button>
                 <button id="deleteApiKey">${txt("api_btn_delete")}</button>
@@ -2791,6 +2837,62 @@
     document.body.appendChild(overlay);
 
     box.querySelector("#apiKeyInput").value = (API_KEY !== "YOUR_API_KEY") ? API_KEY : "";
+
+    {
+      const _input = box.querySelector("#apiKeyInput");
+      const _SVG_NS = "http://www.w3.org/2000/svg";
+      const _mkEyeSvg = (crossed) => {
+        const svg = document.createElementNS(_SVG_NS, "svg");
+        for (const [k, v] of Object.entries({
+          viewBox: "0 0 24 24", width: "18", height: "18", fill: "none", stroke: "currentColor",
+          "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true",
+        })) svg.setAttribute(k, v);
+        const add = (tag, attrs) => {
+          const el = document.createElementNS(_SVG_NS, tag);
+          for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+          svg.appendChild(el);
+        };
+        if (crossed) {
+          add("path", { d: "M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" });
+          add("line", { x1: "1", y1: "1", x2: "23", y2: "23" });
+        } else {
+          add("path", { d: "M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" });
+          add("circle", { cx: "12", cy: "12", r: "3" });
+        }
+        return svg;
+      };
+
+      const _eyeBtn = document.createElement("button");
+      _eyeBtn.type = "button";
+      _eyeBtn.id = "apiKeyEye";
+      _eyeBtn.style.cssText = `
+            position:absolute; right:4px; top:50%; transform:translateY(-50%);
+            width:28px; height:28px; padding:0; margin:0; display:flex; align-items:center; justify-content:center;
+            background:transparent; border:none; border-radius:4px; cursor:pointer; opacity:0.6;
+            color:${getComputedStyle(_input).color || "#888"};
+        `;
+      _eyeBtn.onmouseenter = () => { _eyeBtn.style.opacity = "1"; };
+      _eyeBtn.onmouseleave = () => { _eyeBtn.style.opacity = "0.6"; };
+      _eyeBtn.onmousedown = (e) => e.preventDefault();
+      let _revealed = false;
+      const _syncEye = () => {
+        _input.type = _revealed ? "text" : "password";
+        const label = txt(_revealed ? "api_hide" : "api_show");
+        _eyeBtn.setAttribute("aria-label", label);
+        _eyeBtn.title = label;
+        _eyeBtn.setAttribute("aria-pressed", String(_revealed));
+        _eyeBtn.textContent = "";
+        _eyeBtn.appendChild(_mkEyeSvg(_revealed));
+      };
+      _eyeBtn.onclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        _revealed = !_revealed;
+        _syncEye();
+      };
+      _syncEye();
+      box.querySelector("#apiKeyWrap").appendChild(_eyeBtn);
+    }
 
     box.querySelector("#submitApiKey").onclick = () => {
       const input = box.querySelector("#apiKeyInput").value.trim();
@@ -3045,16 +3147,13 @@
       setHTML(badge, `
         <svg width="28" height="28" viewBox="0 0 28 28"
              style="display:block;filter:drop-shadow(0 2px 7px rgba(0,0,0,0.55))">
-          
           <circle cx="14" cy="14" r="${BADGE_R}"
                   fill="rgba(18,18,18,0.82)" stroke="rgba(255,255,255,0.14)" stroke-width="1.2"/>
-          
           <circle id="yt-badge-arc" cx="14" cy="14" r="${BADGE_R}" fill="none"
                   stroke="#ff4545" stroke-width="2.6" stroke-linecap="round"
                   stroke-dasharray="${BADGE_CIRC}" stroke-dashoffset="0"
                   transform="rotate(-90 14 14)"
                   style="transition:stroke-dashoffset 0.88s linear"/>
-          
           <text id="yt-badge-num" x="14" y="18.4" text-anchor="middle"
                 font-size="9.5" font-weight="700" fill="white"
                 font-family="system-ui,-apple-system,sans-serif">10</text>
@@ -3275,7 +3374,7 @@
               const t = document.querySelector(config.observerTarget);
               if (t) startObserver(t, config.observerOptions);
               startSleepTimer();
-              startHourCloseTimer(applyBtnStyle);
+              startHourCloseTimer();
               applyBtnStyle();
               log(`1h auto-close permanent scan started (${configKey})`);
             },
@@ -3293,7 +3392,7 @@
             desc:  txt("lp_1h_desc"),
             action() {
               stopHourCloseTimer();
-              startHourCloseTimer(applyBtnStyle);
+              startHourCloseTimer();
               applyBtnStyle();
             },
           });
@@ -3342,7 +3441,7 @@
               GM_setValue("ytPermanentEnabled", true);
               stopCountdown(); stopSleepTimer(); stopHourCloseTimer();
               startSleepTimer();
-              startHourCloseTimer(applyBtnStyle);
+              startHourCloseTimer();
               applyBtnStyle();
             },
           });
@@ -3487,6 +3586,8 @@
       } else {
         container.appendChild(toggleBtn);
       }
+
+      _btnCtl = { applyBtnStyle, startCountdown, stopCountdown };
 
       if (_buttonObserver) {
         _buttonObserver.disconnect();
@@ -4472,11 +4573,14 @@
       existing.remove();
     }
 
+    const IS_TOUCH = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
+    const MIN_W = 240, MIN_H = 135;
+
     const player = document.createElement("div");
     player.id = "floatingPlayer";
     player.style.cssText = `
       position: fixed !important; top: 60px; right: 20px;
-      width: 320px; height: 180px; overflow: hidden;
+      width: 320px; height: 180px; overflow: hidden; box-sizing: border-box;
       background: transparent; border: 2px solid #555;
       border-radius: 8px; box-shadow: 0 4px 20px rgba(0,0,0,0.8);
       z-index: 2147483647 !important;
@@ -4485,15 +4589,12 @@
 
     const handle = document.createElement("div");
     handle.style.cssText = `
-      position: absolute; top: 0; left: 0; right: 0; height: 32px;
+      position: absolute; top: 0; left: 0; right: 0; height: ${IS_TOUCH ? 40 : 32}px;
       background: linear-gradient(180deg, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0) 100%);
       display: flex; align-items: center; justify-content: space-between;
-      padding: 0 8px; cursor: grab; user-select: none;
-      opacity: 0; transition: opacity 0.2s; z-index: 10;
+      padding: 0 8px; cursor: grab; user-select: none; touch-action: none;
+      opacity: ${IS_TOUCH ? 1 : 0}; transition: opacity 0.2s; z-index: 10;
     `;
-
-    player.addEventListener("mouseenter", () => { handle.style.opacity = "1"; });
-    player.addEventListener("mouseleave", () => { if (!isDragging && !isResizing) handle.style.opacity = "0"; });
 
     const grip = document.createElement("span");
     grip.textContent = " ⠿ ";
@@ -4507,10 +4608,17 @@
     closeBtn.style.cssText = "color:#bbb; font-size:13px; cursor:pointer; padding:2px 5px; border-radius:4px; line-height:1; flex-shrink:0; transition:color 0.15s, background 0.15s; user-select:none; display:flex; align-items:center; justify-content:center; width:22px; height:22px;";
     closeBtn.onmouseenter = () => { closeBtn.style.color = "#fff"; closeBtn.style.background = "rgba(200,0,0,0.7)"; };
     closeBtn.onmouseleave = () => { closeBtn.style.color = "#bbb"; closeBtn.style.background = "transparent"; };
+    if (IS_TOUCH) { closeBtn.style.width = "36px"; closeBtn.style.height = "36px"; closeBtn.style.fontSize = "16px"; }
     const dragAbort = new AbortController();
     const { signal: dragSignal } = dragAbort;
     _floatingPlayerDragAbort = dragAbort;
     let isDragging = false, ox = 0, oy = 0;
+    let isResizing = false, rsX = 0, rsY = 0, rsW = 0, rsH = 0;
+
+    if (!IS_TOUCH) {
+      player.addEventListener("mouseenter", () => { handle.style.opacity = "1"; });
+      player.addEventListener("mouseleave", () => { if (!isDragging && !isResizing) handle.style.opacity = "0"; });
+    }
 
     closeBtn.onclick = (e) => {
       e.stopPropagation();
@@ -4519,6 +4627,30 @@
       _floatingPlayerDragAbort = null;
       player.remove();
     };
+
+    let resizeBtn = null;
+    if (IS_TOUCH) {
+      resizeBtn = document.createElement("div");
+      resizeBtn.title = txt("fp_resize_tooltip");
+      resizeBtn.setAttribute("role", "button");
+      resizeBtn.setAttribute("aria-label", txt("fp_resize_tooltip"));
+      resizeBtn.style.cssText = "color:#bbb; cursor:se-resize; width:36px; height:36px; flex-shrink:0; display:flex; align-items:center; justify-content:center; touch-action:none; user-select:none;";
+      const _svgNS = "http://www.w3.org/2000/svg";
+      const _icon = document.createElementNS(_svgNS, "svg");
+      _icon.setAttribute("viewBox", "0 0 24 24");
+      _icon.setAttribute("width", "16"); _icon.setAttribute("height", "16");
+      _icon.setAttribute("fill", "none"); _icon.setAttribute("stroke", "currentColor");
+      _icon.setAttribute("stroke-width", "2"); _icon.setAttribute("stroke-linecap", "round"); _icon.setAttribute("stroke-linejoin", "round");
+      [["polyline", { points: "15 3 21 3 21 9" }], ["polyline", { points: "9 21 3 21 3 15" }],
+       ["line", { x1: "21", y1: "3", x2: "14", y2: "10" }], ["line", { x1: "3", y1: "21", x2: "10", y2: "14" }],
+      ].forEach(([tag, attrs]) => {
+        const n = document.createElementNS(_svgNS, tag);
+        Object.entries(attrs).forEach(([k, v]) => n.setAttribute(k, v));
+        _icon.appendChild(n);
+      });
+      resizeBtn.appendChild(_icon);
+      rightBtns.appendChild(resizeBtn);
+    }
 
     rightBtns.appendChild(closeBtn);
     handle.appendChild(grip);
@@ -4539,74 +4671,114 @@
     player.appendChild(iframe);
     player.appendChild(handle);
 
-    const resizeHandle = document.createElement("div");
-    resizeHandle.title = txt("fp_resize_tooltip");
-    resizeHandle.style.cssText = [
-      "position:absolute", "bottom:0", "right:0",
-      "width:18px", "height:18px",
-      "cursor:se-resize", "z-index:11",
-      "background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.22) 50%)",
-      "border-radius:0 0 6px 0",
-    ].join(";");
-
-    let isResizing = false, rsX = 0, rsY = 0, rsW = 0, rsH = 0;
-
-    resizeHandle.addEventListener("mousedown", (e) => {
-      isResizing = true;
-      rsX = e.clientX; rsY = e.clientY;
-      rsW = player.offsetWidth;  rsH = player.offsetHeight;
-      iframe.style.pointerEvents = "none";
-      e.preventDefault(); e.stopPropagation();
-    });
-
-    document.addEventListener("mousemove", (e) => {
-      if (!isResizing) return;
-      const newW = Math.max(240, rsW + (e.clientX - rsX));
-      const newH = Math.max(135, rsH + (e.clientY - rsY));
-      player.style.width  = newW + "px";
-      player.style.height = newH + "px";
-    }, { signal: dragSignal });
-
-    document.addEventListener("mouseup", () => {
-      if (!isResizing) return;
-      isResizing = false;
-      iframe.style.pointerEvents = "";
-    }, { signal: dragSignal });
-
-    player.appendChild(resizeHandle);
+    let resizeHandle = null;
+    if (!IS_TOUCH) {
+      resizeHandle = document.createElement("div");
+      resizeHandle.title = txt("fp_resize_tooltip");
+      resizeHandle.style.cssText = [
+        "position:absolute", "bottom:0", "right:0",
+        "width:18px", "height:18px",
+        "cursor:se-resize", "z-index:11",
+        "background:linear-gradient(135deg, transparent 50%, rgba(255,255,255,0.22) 50%)",
+        "border-radius:0 0 6px 0",
+      ].join(";");
+      player.appendChild(resizeHandle);
+    }
     document.body.appendChild(player);
 
     setTimeout(() => iframe.focus(), 100);
 
-    handle.addEventListener("mousedown", (e) => {
+    const _xy = (e) => {
+      const t = (e.touches && e.touches[0]) || (e.changedTouches && e.changedTouches[0]);
+      return t ? { x: t.clientX, y: t.clientY } : { x: e.clientX, y: e.clientY };
+    };
+
+    const _anchorTopLeft = () => {
+      if (player.style.right === "auto") return;
+      const r = player.getBoundingClientRect();
+      player.style.left = r.left + "px";
+      player.style.top = r.top + "px";
+      player.style.right = "auto";
+    };
+
+    const onResizeStart = (e) => {
+      _anchorTopLeft();
+      const { x, y } = _xy(e);
+      isResizing = true;
+      rsX = x; rsY = y;
+      rsW = player.offsetWidth;  rsH = player.offsetHeight;
+      iframe.style.pointerEvents = "none";
+      e.preventDefault(); e.stopPropagation();
+    };
+
+    const onDragStart = (e) => {
       if (rightBtns.contains(e.target)) return;
       isDragging = true;
       const r = player.getBoundingClientRect();
-      ox = e.clientX - r.left;
-      oy = e.clientY - r.top;
+      const { x, y } = _xy(e);
+      ox = x - r.left;
+      oy = y - r.top;
       handle.style.cursor = "grabbing";
       player.style.boxShadow = "0 8px 32px rgba(0,0,0,0.95)";
       iframe.style.pointerEvents = "none";
       e.preventDefault();
-    });
+    };
 
-    document.addEventListener("mousemove", (e) => {
-      if (!isDragging) return;
-      const maxX = window.innerWidth  - player.offsetWidth;
-      const maxY = window.innerHeight - player.offsetHeight;
-      player.style.left  = Math.min(maxX, Math.max(0, e.clientX - ox)) + "px";
-      player.style.top   = Math.min(maxY, Math.max(0, e.clientY - oy)) + "px";
-      player.style.right = "auto";
-    }, { signal: dragSignal });
+    const _onMove = (e) => {
+      if (isDragging) {
+        const { x, y } = _xy(e);
+        const maxX = window.innerWidth  - player.offsetWidth;
+        const maxY = window.innerHeight - player.offsetHeight;
+        player.style.left  = Math.min(maxX, Math.max(0, x - ox)) + "px";
+        player.style.top   = Math.min(maxY, Math.max(0, y - oy)) + "px";
+        player.style.right = "auto";
+      } else if (isResizing) {
+        const { x, y } = _xy(e);
+        const r = player.getBoundingClientRect();
+        const maxW = Math.max(MIN_W, window.innerWidth  - r.left);
+        const maxH = Math.max(MIN_H, window.innerHeight - r.top);
+        player.style.width  = Math.min(maxW, Math.max(MIN_W, rsW + (x - rsX))) + "px";
+        player.style.height = Math.min(maxH, Math.max(MIN_H, rsH + (y - rsY))) + "px";
+      }
+    };
 
-    document.addEventListener("mouseup", (e) => {
-      if (!isDragging) return;
+    const _onEnd = () => {
+      if (!isDragging && !isResizing) return;
+      if (isDragging) {
+        handle.style.cursor = "grab";
+        player.style.boxShadow = "0 4px 20px rgba(0,0,0,0.8)";
+      }
       isDragging = false;
+      isResizing = false;
       iframe.style.pointerEvents = "";
-      handle.style.cursor = "grab";
-      player.style.boxShadow = "0 4px 20px rgba(0,0,0,0.8)";
-      if (!player.matches(":hover")) handle.style.opacity = "0";
-    }, { signal: dragSignal });
+      if (!IS_TOUCH && !player.matches(":hover")) handle.style.opacity = "0";
+    };
+
+    handle.addEventListener("mousedown", onDragStart);
+    if (resizeHandle) resizeHandle.addEventListener("mousedown", onResizeStart);
+    if (resizeBtn) resizeBtn.addEventListener("mousedown", onResizeStart);
+    handle.addEventListener("touchstart", onDragStart, { signal: dragSignal });
+    if (resizeHandle) resizeHandle.addEventListener("touchstart", onResizeStart, { signal: dragSignal });
+    if (resizeBtn) resizeBtn.addEventListener("touchstart", onResizeStart, { signal: dragSignal });
+
+    document.addEventListener("mousemove", _onMove, { signal: dragSignal });
+    document.addEventListener("touchmove", _onMove, { signal: dragSignal, passive: true });
+    document.addEventListener("mouseup", _onEnd, { signal: dragSignal });
+    document.addEventListener("touchend", _onEnd, { signal: dragSignal });
+    document.addEventListener("touchcancel", _onEnd, { signal: dragSignal });
+
+    const _clampIntoViewport = () => {
+      const w = Math.min(player.offsetWidth,  Math.max(MIN_W, window.innerWidth));
+      const h = Math.min(player.offsetHeight, Math.max(MIN_H, window.innerHeight));
+      if (w !== player.offsetWidth)  player.style.width  = w + "px";
+      if (h !== player.offsetHeight) player.style.height = h + "px";
+      const r = player.getBoundingClientRect();
+      if (r.left >= 0 && r.top >= 0 && r.right <= window.innerWidth && r.bottom <= window.innerHeight) return;
+      _anchorTopLeft();
+      player.style.left = Math.min(Math.max(0, r.left), Math.max(0, window.innerWidth  - r.width))  + "px";
+      player.style.top  = Math.min(Math.max(0, r.top),  Math.max(0, window.innerHeight - r.height)) + "px";
+    };
+    window.addEventListener("resize", _clampIntoViewport, { signal: dragSignal });
 
     window.addEventListener("pagehide", (e) => { if (!e.persisted) dragAbort.abort(); }, { signal: dragSignal });
   }
@@ -4841,6 +5013,8 @@
       _buttonObserver.disconnect();
       _buttonObserver = null;
     }
+
+    _btnCtl = null;
 
     removeYTButtons();
 
