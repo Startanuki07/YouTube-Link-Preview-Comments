@@ -1,6 +1,8 @@
 # ✨ Preview and Read Comments for YouTube Links on Any Site
-
 **Adds inline playback and a paginated comment browser to any YouTube link detected on any website.**
+
+<details open>
+  <summary><small style="color: #666;">Hide video</small></summary>
 
   <video
     src="https://files.catbox.moe/9ho8jn.mp4"
