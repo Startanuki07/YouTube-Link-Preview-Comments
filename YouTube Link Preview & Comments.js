@@ -9,7 +9,7 @@
 // @name:fr      YouTube Aperçu de Lien & Commentaires — Lecteur intégré pour tout site
 // @namespace    https://greasyfork.org/en/users/1575945-star-tanuki07
 // @homepageURL  https://github.com/Startanuki07
-// @version      1.5.0.12
+// @version      1.5.0.13
 // @license      MIT
 // @author       Star_tanuki07
 // @icon         https://www.youtube.com/s/desktop/3748dff5/img/favicon_48.png
@@ -1843,6 +1843,10 @@
   let _urlPollTimer = null;
   let _spaRouteHandler = null;
   let _cardMisses = new WeakMap();
+  if (!GM_getValue("ytMigr_debugOff", false)) {
+    if (GM_getValue("ytDebugMode", false) === true) GM_setValue("ytDebugMode", false);
+    GM_setValue("ytMigr_debugOff", true);
+  }
   const DEBUG = GM_getValue("ytDebugMode", false);
   function log(...args) {
     if (DEBUG) console.log(...args);
@@ -1960,12 +1964,6 @@
       GM_setValue("ytSleepHours", h);
       alert(txt("msg_sleep_set", h));
     }
-  });
-
-  GM_registerMenuCommand(DEBUG ? txt("menu_debug") + " (ON)" : txt("menu_debug") + " (OFF)", () => {
-    const newDebug = !GM_getValue("ytDebugMode", false);
-    GM_setValue("ytDebugMode", newDebug);
-    alert(newDebug ? txt("msg_debug_on") : txt("msg_debug_off"));
   });
 
   GM_registerMenuCommand(
