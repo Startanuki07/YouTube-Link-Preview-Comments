@@ -1,12 +1,13 @@
 # ✨ Preview and Read Comments for YouTube Links on Any Site
 
-📍 **Author:** [GitHub](https://github.com/Startanuki07?tab=repositories) | **Script:** [Repository](https://github.com/Startanuki07/YouTube-Link-Preview-Comments)
-
 **Adds inline playback and a paginated comment browser to any YouTube link detected on any website.**
 
-<details open>
-  <summary><small style="color: #666;">Hide image</small></summary>
-  <img src="https://greasyfork.s3.us-east-2.amazonaws.com/g8tk1ev24xemba37cd2cx01m5spr" alt="Image">
+  <video
+    src="https://files.catbox.moe/9ho8jn.mp4"
+    controls
+    width="800">
+  </video>
+
 </details>
 
 ---
@@ -20,7 +21,7 @@ After installation, the buttons appear automatically next to any YouTube video l
 
 ## 🐹 You will see the effect immediately on this page after installing this script. (▶️, 💬)
 
-🧪 **[https://www.youtube.com/watch?v=dQw4w9WgXcQ](https://www.youtube.com/watch?v=dQw4w9WgXcQ)**
+🧪 **[https://www.youtube.com/watch?v=wF_lsScEArw](https://www.youtube.com/watch?v=wF_lsScEArw)**
 
 | Icon | Feature Name | Where It Appears |
 |---|---|---|
